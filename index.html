@@ -212,7 +212,7 @@
 
         /* Quando a classe "hide-details" está ativa, esconde as infos do time */
         .hide-details .team-player .info { display: none; }
-        .hide-details .team-player { font-weight: 600; } /* Mantém destaque no nome */
+        .hide-details .team-player { font-weight: 600; } 
         
         .empty-message { color: #6b8e9c; font-style: italic; padding: 1rem; text-align: center; background: #eef5f9; border-radius: 30px; }
         
@@ -314,7 +314,7 @@
         let selectedPlayers = new Set(playersData.map(p => p.name));
         let numTeams = 3;
         let currentTeams = [];
-        let hideDetails = false; // Estado do botão de ocultar
+        let hideDetails = false; 
 
         const playerGrid = document.getElementById('playerGrid');
         const selectedCountSpan = document.getElementById('selectedCount');
@@ -376,7 +376,6 @@
                 return;
             }
 
-            // Cabeçalho da área de times com o botão de alternar
             const headerDiv = document.createElement('div');
             headerDiv.className = 'teams-header';
             
@@ -395,7 +394,6 @@
             headerDiv.appendChild(toggleBtn);
             teamsArea.appendChild(headerDiv);
 
-            // Container dos times
             const grid = document.createElement('div');
             grid.className = 'teams-grid';
             if (hideDetails) grid.classList.add('hide-details');
@@ -431,7 +429,6 @@
             teamsArea.appendChild(grid);
             pdfBtn.style.display = 'inline-flex';
 
-            // Adiciona o evento de clique no botão de alternar
             document.getElementById('toggleDetailsBtn').addEventListener('click', () => {
                 hideDetails = !hideDetails;
                 const gridElement = document.querySelector('.teams-grid');
@@ -461,54 +458,75 @@
                 return;
             }
 
+            // 1. Embaralhar jogadores para garantir aleatoriedade
             const shuffledPlayers = shuffleArray([...selected]);
 
+            // 2. Agrupar por característica
+            const groups = {
+                Finalizador: [],
+                Toque: [],
+                Velocidade: [],
+                Regular: []
+            };
+            shuffledPlayers.forEach(p => {
+                if (groups[p.caracteristica]) groups[p.caracteristica].push(p);
+            });
+
+            // 3. Criar times vazios e garantir cotas base (para divisão igualitária)
+            const teams = Array.from({ length: n }, () => []);
             const totalPlayers = selected.length;
             const baseSize = Math.floor(totalPlayers / n);
             const remainder = totalPlayers % n;
-            
-            const teams = Array.from({ length: n }, () => []);
             const teamSizes = Array(n).fill(baseSize);
             for (let i = 0; i < remainder; i++) {
                 teamSizes[i]++;
             }
 
-            for (const player of shuffledPlayers) {
-                let bestTeamIdx = -1;
-                let bestScore = -Infinity;
+            // 4. Distribuir cada característica separadamente (Round-Robin)
+            // Isso garante que 4 finalizadores sejam 2 para cada time (em 2 times), etc.
+            Object.keys(groups).forEach(carac => {
+                const group = groups[carac];
+                // Para garantir o equilíbrio de estrelas dentro da característica, ordenamos por estrelas (decrescente)
+                group.sort((a, b) => b.estrelas - a.estrelas);
+                
+                // Distribui um a um, escolhendo o time que tem menos jogadores dessa característica
+                // e que ainda não atingiu o limite total de vagas (teamSizes)
+                for (const player of group) {
+                    // Encontra o time com menos jogadores dessa característica
+                    let minCount = Infinity;
+                    let candidates = [];
+                    teams.forEach((team, idx) => {
+                        if (team.length >= teamSizes[idx]) return; // Time cheio
+                        const count = team.filter(p => p.caracteristica === carac).length;
+                        if (count < minCount) {
+                            minCount = count;
+                            candidates = [idx];
+                        } else if (count === minCount) {
+                            candidates.push(idx);
+                        }
+                    });
 
-                for (let i = 0; i < n; i++) {
-                    if (teams[i].length >= teamSizes[i]) continue;
+                    // Se todos os times estiverem cheios (não deve ocorrer com cotas corretas), ignora
+                    if (candidates.length === 0) continue;
 
-                    const countCarac = teams[i].filter(p => p.caracteristica === player.caracteristica).length;
-                    const countJovem = teams[i].filter(p => p.categoria === 'Jovem').length;
-                    const countVet = teams[i].filter(p => p.categoria === 'Veterano').length;
-                    const totalEstrelas = teams[i].reduce((acc, p) => acc + p.estrelas, 0);
-                    const mediaAtual = teams[i].length > 0 ? totalEstrelas / teams[i].length : 0;
-                    
-                    let score = -countCarac * 100;
-                    if (player.categoria === 'Jovem') score -= countJovem * 10;
-                    else score -= countVet * 10;
-                    score -= mediaAtual;
-
-                    if (score > bestScore) {
-                        bestScore = score;
-                        bestTeamIdx = i;
-                    }
-                }
-
-                if (bestTeamIdx === -1) {
-                    for (let i = 0; i < n; i++) {
-                        if (teams[i].length < teamSizes[i]) {
-                            bestTeamIdx = i;
-                            break;
+                    // Entre os candidatos, escolhe o time com menor média de estrelas para equilibrar o nível
+                    let chosenIdx = candidates[0];
+                    let minAvg = Infinity;
+                    for (const idx of candidates) {
+                        const team = teams[idx];
+                        const total = team.reduce((acc, p) => acc + p.estrelas, 0);
+                        const avg = team.length ? total / team.length : 0;
+                        if (avg < minAvg) {
+                            minAvg = avg;
+                            chosenIdx = idx;
                         }
                     }
+
+                    teams[chosenIdx].push(player);
                 }
+            });
 
-                teams[bestTeamIdx].push(player);
-            }
-
+            // 5. Ajuste fino para equilibrar jovens/veteranos e média geral
             function teamMetrics(team) {
                 const totalEstrelas = team.reduce((acc, p) => acc + p.estrelas, 0);
                 const media = team.length ? totalEstrelas / team.length : 0;
@@ -533,6 +551,10 @@
                             for (let bIdx = 0; bIdx < teamB.length; bIdx++) {
                                 const playerA = teamA[aIdx];
                                 const playerB = teamB[bIdx];
+                                
+                                // REGRA ESSENCIAL: Só podemos trocar jogadores de MESMA característica
+                                // para não quebrar a distribuição igualitária por característica.
+                                if (playerA.caracteristica !== playerB.caracteristica) continue;
 
                                 const newTeamA = [...teamA];
                                 const newTeamB = [...teamB];
@@ -567,6 +589,7 @@
                 }
             }
 
+            // Ordenar alfabeticamente para exibição limpa nos times
             teams.forEach(team => {
                 team.sort((a, b) => a.name.localeCompare(b.name));
             });
