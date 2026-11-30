@@ -122,7 +122,7 @@
             margin-left: auto;
             flex-wrap: wrap;
         }
-        .primary, .secondary, .pdf-btn {
+        .primary, .secondary, .pdf-btn, .toggle-btn {
             border: none;
             padding: 0.9rem 1.5rem;
             font-weight: 700;
@@ -143,7 +143,9 @@
         .secondary:hover { background: #d0e4ee; transform: translateY(-1px); }
         .pdf-btn { background: #b33939; color: white; }
         .pdf-btn:hover { background: #8c2a2a; transform: translateY(-2px); box-shadow: 0 14px 22px -8px #b33939a0; }
-        
+        .toggle-btn { background: #5aa9c4; color: white; margin-left: 1rem; padding: 0.5rem 1rem; font-size: 0.85rem; }
+        .toggle-btn:hover { background: #3f8aa3; transform: translateY(-1px); }
+
         .player-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -182,6 +184,7 @@
         .stars { color: #e6a700; letter-spacing: -1px; font-weight: 700; font-size: 0.8rem; }
         
         .teams-area { margin-top: 2.2rem; }
+        .teams-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
         .teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1.3rem; }
         .team-card {
             background: #ffffff;
@@ -194,17 +197,22 @@
         .team-card h3 { display: flex; align-items: center; justify-content: space-between; font-size: 1.2rem; color: #103f52; margin-bottom: 0.9rem; border-bottom: 2px dashed #b8d3df; padding-bottom: 0.5rem; }
         .team-stats { font-size: 0.7rem; font-weight: 600; color: #446f80; background: #e7f0f5; padding: 0.2rem 0.6rem; border-radius: 30px; }
         
-        /* Estilo simplificado dos jogadores no time (apenas nome) */
         .team-player { 
             display: flex; 
             align-items: center; 
+            justify-content: space-between;
             padding: 0.4rem 0.2rem; 
             border-bottom: 1px solid #e2edf2; 
             font-size: 1rem; 
-            font-weight: 600;
             color: #103f52;
         }
         .team-player:last-child { border-bottom: none; }
+        .team-player .name { font-weight: 600; }
+        .team-player .info { display: flex; gap: 0.4rem; font-size: 0.68rem; color: #446f80; align-items: center; }
+
+        /* Quando a classe "hide-details" está ativa, esconde as infos do time */
+        .hide-details .team-player .info { display: none; }
+        .hide-details .team-player { font-weight: 600; } /* Mantém destaque no nome */
         
         .empty-message { color: #6b8e9c; font-style: italic; padding: 1rem; text-align: center; background: #eef5f9; border-radius: 30px; }
         
@@ -300,13 +308,13 @@
             { name: "Otávio", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 },
             { name: "Carlinhos", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 },
             { name: "Laerton", categoria: "Veterano", caracteristica: "Regular", estrelas: 2 },
-            // Jogador adicionado:
             { name: "Dandam", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 }
         ];
 
         let selectedPlayers = new Set(playersData.map(p => p.name));
         let numTeams = 3;
         let currentTeams = [];
+        let hideDetails = false; // Estado do botão de ocultar
 
         const playerGrid = document.getElementById('playerGrid');
         const selectedCountSpan = document.getElementById('selectedCount');
@@ -368,8 +376,29 @@
                 return;
             }
 
+            // Cabeçalho da área de times com o botão de alternar
+            const headerDiv = document.createElement('div');
+            headerDiv.className = 'teams-header';
+            
+            const title = document.createElement('h2');
+            title.textContent = 'Times Sorteados';
+            title.style.color = '#0a2e3b';
+            title.style.fontSize = '1.4rem';
+            title.style.fontWeight = '700';
+            
+            const toggleBtn = document.createElement('button');
+            toggleBtn.className = 'toggle-btn';
+            toggleBtn.id = 'toggleDetailsBtn';
+            toggleBtn.innerHTML = hideDetails ? '👁️‍🗨️ Mostrar Detalhes' : '👁️ Ocultar Detalhes';
+            
+            headerDiv.appendChild(title);
+            headerDiv.appendChild(toggleBtn);
+            teamsArea.appendChild(headerDiv);
+
+            // Container dos times
             const grid = document.createElement('div');
             grid.className = 'teams-grid';
+            if (hideDetails) grid.classList.add('hide-details');
 
             teams.forEach((team, index) => {
                 const teamCard = document.createElement('div');
@@ -379,15 +408,20 @@
                 const mediaEstrelas = team.length ? (totalEstrelas / team.length).toFixed(2) : '0.00';
 
                 const header = document.createElement('h3');
-                // Apenas a média e quantidade são exibidas no cabeçalho
                 header.innerHTML = `Time ${index + 1} <span class="team-stats">${team.length} jog. · ${mediaEstrelas}★</span>`;
                 teamCard.appendChild(header);
 
-                // Apenas o nome do jogador é exibido
                 team.forEach(player => {
                     const row = document.createElement('div');
                     row.className = 'team-player';
-                    row.textContent = player.name;
+                    row.innerHTML = `
+                        <span class="name">${player.name}</span>
+                        <span class="info">
+                            <span class="badge ${player.caracteristica.toLowerCase()}">${player.caracteristica}</span>
+                            <span>${player.categoria === 'Jovem' ? 'J' : 'V'}</span>
+                            <span class="stars">${'★'.repeat(player.estrelas)}</span>
+                        </span>
+                    `;
                     teamCard.appendChild(row);
                 });
 
@@ -396,6 +430,20 @@
 
             teamsArea.appendChild(grid);
             pdfBtn.style.display = 'inline-flex';
+
+            // Adiciona o evento de clique no botão de alternar
+            document.getElementById('toggleDetailsBtn').addEventListener('click', () => {
+                hideDetails = !hideDetails;
+                const gridElement = document.querySelector('.teams-grid');
+                const btn = document.getElementById('toggleDetailsBtn');
+                if (hideDetails) {
+                    gridElement.classList.add('hide-details');
+                    btn.innerHTML = '👁️‍🗨️ Mostrar Detalhes';
+                } else {
+                    gridElement.classList.remove('hide-details');
+                    btn.innerHTML = '👁️ Ocultar Detalhes';
+                }
+            });
         }
 
         function sortTeams() {
@@ -519,7 +567,6 @@
                 }
             }
 
-            // Ordenar alfabeticamente para exibição limpa nos times
             teams.forEach(team => {
                 team.sort((a, b) => a.name.localeCompare(b.name));
             });
