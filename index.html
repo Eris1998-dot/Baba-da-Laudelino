@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Baba da Laudelino · Sorteio de Times</title>
+    <!-- Biblioteca para gerar o PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -120,7 +122,7 @@
             margin-left: auto;
             flex-wrap: wrap;
         }
-        .primary, .secondary, .print-btn {
+        .primary, .secondary, .pdf-btn {
             border: none;
             padding: 0.9rem 1.5rem;
             font-weight: 700;
@@ -139,8 +141,8 @@
         .primary:hover { background: #0b3343; transform: translateY(-2px); box-shadow: 0 14px 22px -8px #0f4357a0; }
         .secondary { background: #e7f0f5; color: #0f4357; border: 1px solid #b8d3df; }
         .secondary:hover { background: #d0e4ee; transform: translateY(-1px); }
-        .print-btn { background: #2b6f4b; color: white; }
-        .print-btn:hover { background: #1e5436; transform: translateY(-2px); box-shadow: 0 14px 22px -8px #2b6f4ba0; }
+        .pdf-btn { background: #b33939; color: white; }
+        .pdf-btn:hover { background: #8c2a2a; transform: translateY(-2px); box-shadow: 0 14px 22px -8px #b33939a0; }
         
         .player-grid {
             display: grid;
@@ -173,7 +175,7 @@
         .player-name { font-weight: 700; color: #0b2c38; font-size: 1rem; }
         .player-meta { font-size: 0.72rem; display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; color: #3c6e82; }
         .badge { background: #deecf2; border-radius: 30px; padding: 0.05rem 0.5rem; font-weight: 600; color: #1b4b5e; display: inline-block; font-size: 0.68rem; letter-spacing: 0.2px; }
-        .badge.chutador { background: #ffe3d0; color: #9b4d1a; }
+        .badge.finalizador { background: #ffe3d0; color: #9b4d1a; }
         .badge.toque { background: #d6ecdc; color: #1a6b3b; }
         .badge.velocidade { background: #d9e3ff; color: #254e9b; }
         .badge.regular { background: #e6d9f0; color: #5e2e7a; }
@@ -191,10 +193,19 @@
         }
         .team-card h3 { display: flex; align-items: center; justify-content: space-between; font-size: 1.2rem; color: #103f52; margin-bottom: 0.9rem; border-bottom: 2px dashed #b8d3df; padding-bottom: 0.5rem; }
         .team-stats { font-size: 0.7rem; font-weight: 600; color: #446f80; background: #e7f0f5; padding: 0.2rem 0.6rem; border-radius: 30px; }
-        .team-player { display: flex; align-items: center; justify-content: space-between; padding: 0.3rem 0.2rem; border-bottom: 1px solid #e2edf2; font-size: 0.9rem; }
+        
+        /* Estilo simplificado dos jogadores no time (apenas nome) */
+        .team-player { 
+            display: flex; 
+            align-items: center; 
+            padding: 0.4rem 0.2rem; 
+            border-bottom: 1px solid #e2edf2; 
+            font-size: 1rem; 
+            font-weight: 600;
+            color: #103f52;
+        }
         .team-player:last-child { border-bottom: none; }
-        .team-player .name { font-weight: 600; color: #103f52; }
-        .team-player .info { display: flex; gap: 0.4rem; font-size: 0.68rem; color: #446f80; }
+        
         .empty-message { color: #6b8e9c; font-style: italic; padding: 1rem; text-align: center; background: #eef5f9; border-radius: 30px; }
         
         .legend { display: flex; flex-wrap: wrap; gap: 1rem 1.8rem; margin-top: 1.5rem; font-size: 0.8rem; color: #1d4e60; background: #d9e9f0a0; padding: 0.8rem 1.5rem; border-radius: 60px; }
@@ -206,30 +217,19 @@
         
         footer { margin-top: 1rem; font-size: 0.75rem; color: #6b8e9c; text-align: center; }
 
-        /* Estilos para a área de impressão (lista limpa) */
-        #printArea {
+        /* Área do PDF (invisível na tela) */
+        #pdfArea {
             display: none;
             background: white;
             padding: 2rem;
-            border-radius: 1rem;
-            margin-top: 2rem;
-            border: 2px dashed #0f4357;
+            color: black;
         }
-        .print-header { text-align: center; margin-bottom: 2rem; font-size: 1.5rem; color: #0f4357; font-weight: bold; }
-        .print-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; }
-        .print-team { page-break-inside: avoid; }
-        .print-team h4 { color: #0f4357; font-size: 1.2rem; margin-bottom: 0.8rem; border-bottom: 2px solid #0f4357; padding-bottom: 0.3rem; }
-        .print-team ul { list-style: none; }
-        .print-team li { font-size: 1.1rem; padding: 0.4rem 0; border-bottom: 1px solid #eee; color: #222; }
-
-        @media print {
-            body * { visibility: hidden; }
-            #printArea, #printArea * { visibility: visible; }
-            #printArea { display: block !important; position: absolute; left: 0; top: 0; width: 100%; border: none; padding: 0; }
-            .print-grid { grid-template-columns: repeat(2, 1fr); gap: 1rem; }
-            .print-team h4 { font-size: 1.5rem; }
-            .print-team li { font-size: 1.3rem; padding: 0.6rem 0; }
-        }
+        .pdf-header { text-align: center; margin-bottom: 2rem; font-size: 1.5rem; color: #0f4357; font-weight: bold; }
+        .pdf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; }
+        .pdf-team { page-break-inside: avoid; }
+        .pdf-team h4 { color: #0f4357; font-size: 1.2rem; margin-bottom: 0.8rem; border-bottom: 2px solid #0f4357; padding-bottom: 0.3rem; }
+        .pdf-team ul { list-style: none; }
+        .pdf-team li { font-size: 1.1rem; padding: 0.4rem 0; border-bottom: 1px solid #eee; color: #222; }
     </style>
 </head>
 <body>
@@ -251,7 +251,7 @@
             <button class="secondary" id="selectAllBtn">✅ Todos</button>
             <button class="secondary" id="clearAllBtn">❌ Limpar</button>
             <button class="primary" id="sortBtn">🎲 Sortear Times</button>
-            <button class="print-btn" id="printBtn" style="display: none;">🖨️ Imprimir Lista</button>
+            <button class="pdf-btn" id="pdfBtn" style="display: none;">📄 Baixar PDF</button>
         </div>
     </div>
 
@@ -264,14 +264,14 @@
         <div class="empty-message">Clique em "Sortear Times" para ver a divisão equilibrada.</div>
     </div>
 
-    <!-- Área oculta para impressão -->
-    <div id="printArea">
-        <div class="print-header">⚽ ESCALAÇÃO · BABA DA LAUDELINO</div>
-        <div class="print-grid" id="printGrid"></div>
+    <!-- Área oculta para gerar o PDF -->
+    <div id="pdfArea">
+        <div class="pdf-header">⚽ ESCALAÇÃO · BABA DA LAUDELINO</div>
+        <div class="pdf-grid" id="pdfGrid"></div>
     </div>
 
     <div class="legend">
-        <span class="c1">Chutador</span>
+        <span class="c1">Finalizador</span>
         <span class="c2">Toque</span>
         <span class="c3">Velocidade</span>
         <span class="c4">Regular</span>
@@ -283,11 +283,11 @@
     (function() {
         // ---------- DADOS DOS JOGADORES ----------
         const playersData = [
-            { name: "Bosco", categoria: "Veterano", caracteristica: "Chutador", estrelas: 4 },
-            { name: "Douglas", categoria: "Jovem", caracteristica: "Chutador", estrelas: 5 },
-            { name: "Nivaldo", categoria: "Veterano", caracteristica: "Chutador", estrelas: 3 },
-            { name: "Edvaldo", categoria: "Veterano", caracteristica: "Chutador", estrelas: 5 },
-            { name: "Gabriel", categoria: "Jovem", caracteristica: "Chutador", estrelas: 5 },
+            { name: "Bosco", categoria: "Veterano", caracteristica: "Finalizador", estrelas: 4 },
+            { name: "Douglas", categoria: "Jovem", caracteristica: "Finalizador", estrelas: 5 },
+            { name: "Nivaldo", categoria: "Veterano", caracteristica: "Finalizador", estrelas: 3 },
+            { name: "Edvaldo", categoria: "Veterano", caracteristica: "Finalizador", estrelas: 5 },
+            { name: "Gabriel", categoria: "Jovem", caracteristica: "Finalizador", estrelas: 5 },
             { name: "Fagner", categoria: "Veterano", caracteristica: "Toque", estrelas: 4 },
             { name: "Marcelo", categoria: "Veterano", caracteristica: "Toque", estrelas: 5 },
             { name: "Wilson", categoria: "Veterano", caracteristica: "Toque", estrelas: 4 },
@@ -299,7 +299,9 @@
             { name: "Egnaldo", categoria: "Veterano", caracteristica: "Regular", estrelas: 3 },
             { name: "Otávio", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 },
             { name: "Carlinhos", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 },
-            { name: "Laerton", categoria: "Veterano", caracteristica: "Regular", estrelas: 2 }
+            { name: "Laerton", categoria: "Veterano", caracteristica: "Regular", estrelas: 2 },
+            // Jogador adicionado:
+            { name: "Dandam", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 }
         ];
 
         let selectedPlayers = new Set(playersData.map(p => p.name));
@@ -313,10 +315,9 @@
         const selectAllBtn = document.getElementById('selectAllBtn');
         const clearAllBtn = document.getElementById('clearAllBtn');
         const sortBtn = document.getElementById('sortBtn');
-        const printBtn = document.getElementById('printBtn');
-        const printGrid = document.getElementById('printGrid');
+        const pdfBtn = document.getElementById('pdfBtn');
+        const pdfGrid = document.getElementById('pdfGrid');
 
-        // Função de embaralhamento (Fisher-Yates)
         function shuffleArray(array) {
             for (let i = array.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -363,7 +364,7 @@
             teamsArea.innerHTML = '';
             if (!teams || teams.length === 0) {
                 teamsArea.innerHTML = '<div class="empty-message">Nenhum time gerado.</div>';
-                printBtn.style.display = 'none';
+                pdfBtn.style.display = 'none';
                 return;
             }
 
@@ -376,65 +377,44 @@
 
                 const totalEstrelas = team.reduce((acc, p) => acc + p.estrelas, 0);
                 const mediaEstrelas = team.length ? (totalEstrelas / team.length).toFixed(2) : '0.00';
-                const jovens = team.filter(p => p.categoria === 'Jovem').length;
-                const veteranos = team.filter(p => p.categoria === 'Veterano').length;
-                const caracteristicas = [...new Set(team.map(p => p.caracteristica))].join(', ');
 
                 const header = document.createElement('h3');
+                // Apenas a média e quantidade são exibidas no cabeçalho
                 header.innerHTML = `Time ${index + 1} <span class="team-stats">${team.length} jog. · ${mediaEstrelas}★</span>`;
                 teamCard.appendChild(header);
 
+                // Apenas o nome do jogador é exibido
                 team.forEach(player => {
                     const row = document.createElement('div');
                     row.className = 'team-player';
-                    row.innerHTML = `
-                        <span class="name">${player.name}</span>
-                        <span class="info">
-                            <span class="badge ${player.caracteristica.toLowerCase()}">${player.caracteristica}</span>
-                            <span>${player.categoria === 'Jovem' ? 'J' : 'V'}</span>
-                            <span class="stars">${'★'.repeat(player.estrelas)}</span>
-                        </span>
-                    `;
+                    row.textContent = player.name;
                     teamCard.appendChild(row);
                 });
-
-                const footer = document.createElement('div');
-                footer.style.marginTop = '0.6rem';
-                footer.style.fontSize = '0.7rem';
-                footer.style.color = '#446f80';
-                footer.style.background = '#eef5f9';
-                footer.style.padding = '0.3rem 0.6rem';
-                footer.style.borderRadius = '30px';
-                footer.style.textAlign = 'center';
-                footer.textContent = `👦 ${jovens} · 🧔 ${veteranos} · ${caracteristicas || '—'}`;
-                teamCard.appendChild(footer);
 
                 grid.appendChild(teamCard);
             });
 
             teamsArea.appendChild(grid);
-            printBtn.style.display = 'inline-flex';
+            pdfBtn.style.display = 'inline-flex';
         }
 
         function sortTeams() {
             const selected = playersData.filter(p => selectedPlayers.has(p.name));
             if (selected.length === 0) {
                 teamsArea.innerHTML = '<div class="empty-message">Nenhum jogador selecionado.</div>';
-                printBtn.style.display = 'none';
+                pdfBtn.style.display = 'none';
                 return;
             }
 
             const n = numTeams;
             if (n > selected.length) {
                 teamsArea.innerHTML = `<div class="empty-message">Jogadores insuficientes para ${n} times.</div>`;
-                printBtn.style.display = 'none';
+                pdfBtn.style.display = 'none';
                 return;
             }
 
-            // 1. EMBARALHAR jogadores para garantir aleatoriedade
             const shuffledPlayers = shuffleArray([...selected]);
 
-            // 2. Garantir divisão exata
             const totalPlayers = selected.length;
             const baseSize = Math.floor(totalPlayers / n);
             const remainder = totalPlayers % n;
@@ -445,7 +425,6 @@
                 teamSizes[i]++;
             }
 
-            // 3. Distribuição com pontuação (sem ordenar por estrelas, pois já foi embaralhado)
             for (const player of shuffledPlayers) {
                 let bestTeamIdx = -1;
                 let bestScore = -Infinity;
@@ -459,8 +438,6 @@
                     const totalEstrelas = teams[i].reduce((acc, p) => acc + p.estrelas, 0);
                     const mediaAtual = teams[i].length > 0 ? totalEstrelas / teams[i].length : 0;
                     
-                    // Prioriza características e categorias. 
-                    // O fator aleatório já está no embaralhamento anterior.
                     let score = -countCarac * 100;
                     if (player.categoria === 'Jovem') score -= countJovem * 10;
                     else score -= countVet * 10;
@@ -484,7 +461,6 @@
                 teams[bestTeamIdx].push(player);
             }
 
-            // 4. Ajuste fino para equilibrar médias e jovens (mantido, mas com embaralhamento prévio os resultados variam)
             function teamMetrics(team) {
                 const totalEstrelas = team.reduce((acc, p) => acc + p.estrelas, 0);
                 const media = team.length ? totalEstrelas / team.length : 0;
@@ -543,24 +519,21 @@
                 }
             }
 
-            // Ordenar apenas para exibição
+            // Ordenar alfabeticamente para exibição limpa nos times
             teams.forEach(team => {
-                team.sort((a, b) => {
-                    if (a.caracteristica !== b.caracteristica) return a.caracteristica.localeCompare(b.caracteristica);
-                    return b.estrelas - a.estrelas;
-                });
+                team.sort((a, b) => a.name.localeCompare(b.name));
             });
 
             currentTeams = teams;
             renderTeams(teams);
-            preparePrint(teams);
+            preparePDF(teams);
         }
 
-        function preparePrint(teams) {
-            printGrid.innerHTML = '';
+        function preparePDF(teams) {
+            pdfGrid.innerHTML = '';
             teams.forEach((team, index) => {
                 const div = document.createElement('div');
-                div.className = 'print-team';
+                div.className = 'pdf-team';
                 const h4 = document.createElement('h4');
                 h4.textContent = `Time ${index + 1}`;
                 div.appendChild(h4);
@@ -571,11 +544,10 @@
                     ul.appendChild(li);
                 });
                 div.appendChild(ul);
-                printGrid.appendChild(div);
+                pdfGrid.appendChild(div);
             });
         }
 
-        // Eventos
         teamButtons.forEach(btn => {
             btn.addEventListener('click', () => {
                 teamButtons.forEach(b => b.classList.remove('active'));
@@ -593,16 +565,23 @@
             selectedPlayers.clear();
             renderPlayerList();
             teamsArea.innerHTML = '<div class="empty-message">Clique em "Sortear Times" para ver a divisão equilibrada.</div>';
-            printBtn.style.display = 'none';
+            pdfBtn.style.display = 'none';
         });
 
         sortBtn.addEventListener('click', sortTeams);
 
-        printBtn.addEventListener('click', () => {
-            window.print();
+        pdfBtn.addEventListener('click', () => {
+            const element = document.getElementById('pdfArea');
+            const opt = {
+                margin:       10,
+                filename:     'baba-da-laudelino-times.pdf',
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2 },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
         });
 
-        // Inicialização
         renderPlayerList();
     })();
 </script>
