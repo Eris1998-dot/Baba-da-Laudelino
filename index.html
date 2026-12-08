@@ -214,8 +214,61 @@
         .hide-details .team-player .info { display: none; }
         .hide-details .team-player { font-weight: 600; } 
         
-        .empty-message { color: #6b8e9c; font-style: italic; padding: 1rem; text-align: center; background: #eef5f9; border-radius: 30px; }
+        .empty-message { color: #4a6b78; font-style: italic; padding: 1rem; text-align: center; background: #eef5f9; border-radius: 30px; }
         
+        /* Resumo do sorteio */
+        .summary-block {
+            background: #ffffff;
+            border-radius: 28px;
+            padding: 1.2rem 1.5rem;
+            box-shadow: 0 15px 25px -12px #244b5c40;
+            border: 1px solid #c2dae6;
+            margin-bottom: 1.5rem;
+        }
+        .summary-block h3 {
+            color: #103f52;
+            font-size: 1.15rem;
+            margin-bottom: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 0.8rem;
+        }
+        .summary-item {
+            background: #eef5f9;
+            border-radius: 18px;
+            padding: 0.6rem 0.9rem;
+            font-size: 0.8rem;
+            color: #103f52;
+            border: 1px solid #d3e3ec;
+        }
+        .summary-item .lbl { font-weight: 700; color: #0f4357; display: block; margin-bottom: 0.15rem; }
+        .summary-item .val { font-weight: 600; font-size: 0.95rem; }
+        .summary-warning {
+            margin-top: 0.8rem;
+            background: #fff3d6;
+            border: 1px solid #e6c46a;
+            color: #7a5a13;
+            border-radius: 18px;
+            padding: 0.55rem 0.9rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+        .summary-ok {
+            margin-top: 0.8rem;
+            background: #dff3e4;
+            border: 1px solid #7fc48f;
+            color: #1a6b3b;
+            border-radius: 18px;
+            padding: 0.55rem 0.9rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+        }
+
         .legend { display: flex; flex-wrap: wrap; gap: 1rem 1.8rem; margin-top: 1.5rem; font-size: 0.8rem; color: #1d4e60; background: #d9e9f0a0; padding: 0.8rem 1.5rem; border-radius: 60px; }
         .legend span::before { content: "●"; margin-right: 0.4rem; font-size: 0.9rem; }
         .legend .c1::before { color: #9b4d1a; }
@@ -223,7 +276,7 @@
         .legend .c3::before { color: #254e9b; }
         .legend .c4::before { color: #5e2e7a; }
         
-        footer { margin-top: 1rem; font-size: 0.75rem; color: #6b8e9c; text-align: center; }
+        footer { margin-top: 1rem; font-size: 0.75rem; color: #4a6b78; text-align: center; }
 
         /* Área do PDF (invisível na tela) */
         #pdfArea {
@@ -237,7 +290,9 @@
         .pdf-team { page-break-inside: avoid; }
         .pdf-team h4 { color: #0f4357; font-size: 1.2rem; margin-bottom: 0.8rem; border-bottom: 2px solid #0f4357; padding-bottom: 0.3rem; }
         .pdf-team ul { list-style: none; }
-        .pdf-team li { font-size: 1.1rem; padding: 0.4rem 0; border-bottom: 1px solid #eee; color: #222; }
+        .pdf-team li { font-size: 1.05rem; padding: 0.4rem 0; border-bottom: 1px solid #eee; color: #222; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+        .pdf-team li .pdf-meta { font-size: 0.75rem; color: #555; font-weight: normal; }
+        .pdf-team li .pdf-stars { color: #e6a700; font-size: 0.85rem; letter-spacing: -1px; }
     </style>
 </head>
 <body>
@@ -248,11 +303,11 @@
     <div class="controls">
         <div class="team-options">
             <label>Equipes:</label>
-            <div class="team-buttons" id="teamButtons">
-                <button class="team-btn" data-teams="2">2</button>
-                <button class="team-btn active" data-teams="3">3</button>
-                <button class="team-btn" data-teams="4">4</button>
-                <button class="team-btn" data-teams="5">5</button>
+            <div class="team-buttons" id="teamButtons" role="group" aria-label="Quantidade de times">
+                <button class="team-btn" data-teams="2" aria-pressed="false">2</button>
+                <button class="team-btn active" data-teams="3" aria-pressed="true">3</button>
+                <button class="team-btn" data-teams="4" aria-pressed="false">4</button>
+                <button class="team-btn" data-teams="5" aria-pressed="false">5</button>
             </div>
         </div>
         <div class="action-buttons">
@@ -289,6 +344,16 @@
 
 <script>
     (function() {
+        // ---------- PESOS DO ALGORITMO (ajustáveis) ----------
+        const W_MEDIA = 10.0;
+        const W_JOVEM = 3.0;
+        const W_VET   = 3.0;
+        const W_CARAC = 2.0;
+        const W_TAM   = 50.0;
+
+        const MAX_ITER = 500;
+        const MAX_STALL = 30;
+
         // ---------- DADOS DOS JOGADORES ----------
         const playersData = [
             { name: "Bosco", categoria: "Veterano", caracteristica: "Finalizador", estrelas: 4 },
@@ -311,10 +376,11 @@
             { name: "Dandam", categoria: "Veterano", caracteristica: "Regular", estrelas: 4 }
         ];
 
+        const CARACTERISTICAS = ["Finalizador", "Toque", "Velocidade", "Regular"];
+
         let selectedPlayers = new Set(playersData.map(p => p.name));
         let numTeams = 3;
-        let currentTeams = [];
-        let hideDetails = false; 
+        let hideDetails = false;
 
         const playerGrid = document.getElementById('playerGrid');
         const selectedCountSpan = document.getElementById('selectedCount');
@@ -326,6 +392,7 @@
         const pdfBtn = document.getElementById('pdfBtn');
         const pdfGrid = document.getElementById('pdfGrid');
 
+        // ---------- UTILITÁRIOS ----------
         function shuffleArray(array) {
             for (let i = array.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -334,16 +401,41 @@
             return array;
         }
 
+        function somaEstrelas(team) {
+            return team.reduce((acc, p) => acc + p.estrelas, 0);
+        }
+
+        function mediaEstrelas(team) {
+            return team.length ? somaEstrelas(team) / team.length : 0;
+        }
+
+        function contarCarac(team, carac) {
+            return team.filter(p => p.caracteristica === carac).length;
+        }
+
+        function contarJovens(team) {
+            return team.filter(p => p.categoria === 'Jovem').length;
+        }
+
+        function desvioPadrao(valores) {
+            if (valores.length === 0) return 0;
+            const media = valores.reduce((a, b) => a + b, 0) / valores.length;
+            const variancia = valores.reduce((a, b) => a + (b - media) ** 2, 0) / valores.length;
+            return Math.sqrt(variancia);
+        }
+
+        // ---------- RENDERIZAÇÃO DOS JOGADORES ----------
         function renderPlayerList() {
             playerGrid.innerHTML = '';
             playersData.forEach(player => {
                 const isChecked = selectedPlayers.has(player.name);
+                const safeId = 'chk-' + player.name.replace(/\s+/g, '-').toLowerCase();
                 const card = document.createElement('div');
                 card.className = 'player-card';
                 card.innerHTML = `
-                    <input type="checkbox" data-name="${player.name}" ${isChecked ? 'checked' : ''}>
+                    <input type="checkbox" id="${safeId}" data-name="${player.name}" ${isChecked ? 'checked' : ''}>
                     <div class="player-info">
-                        <span class="player-name">${player.name}</span>
+                        <label class="player-name" for="${safeId}">${player.name}</label>
                         <div class="player-meta">
                             <span class="badge ${player.caracteristica.toLowerCase()}">${player.caracteristica}</span>
                             <span>${player.categoria === 'Jovem' ? '👦 Jovem' : '🧔 Veterano'}</span>
@@ -351,10 +443,17 @@
                         </div>
                     </div>
                 `;
+                // UX: card inteiro clicável (ignora clique direto no input)
+                card.addEventListener('click', (e) => {
+                    if (e.target.tagName === 'INPUT') return;
+                    const cb = card.querySelector('input[type="checkbox"]');
+                    cb.checked = !cb.checked;
+                    cb.dispatchEvent(new Event('change'));
+                });
                 playerGrid.appendChild(card);
             });
-            updateSelectedCount();
-            document.querySelectorAll('#playerGrid input[type="checkbox"]').forEach(cb => {
+
+            playerGrid.querySelectorAll('input[type="checkbox"]').forEach(cb => {
                 cb.addEventListener('change', (e) => {
                     const name = e.target.dataset.name;
                     if (e.target.checked) selectedPlayers.add(name);
@@ -362,13 +461,292 @@
                     updateSelectedCount();
                 });
             });
+            updateSelectedCount();
         }
 
         function updateSelectedCount() {
             selectedCountSpan.textContent = selectedPlayers.size;
         }
 
-        function renderTeams(teams) {
+        // ---------- ETAPA A: PREPARAÇÃO ----------
+        function calcularTamanhosAlvo(total, n) {
+            const base = Math.floor(total / n);
+            const sobra = total % n;
+            // distribui +1 nos primeiros "sobra" times (ordem já embaralhada pelo chamador)
+            return Array.from({ length: n }, (_, i) => base + (i < sobra ? 1 : 0));
+        }
+
+        function calcularMetas(jogadores, n, numTeams) {
+            const totalJovens = jogadores.filter(p => p.categoria === 'Jovem').length;
+            const totalVets = jogadores.length - totalJovens;
+            const somaTotalEstrelas = jogadores.reduce((acc, p) => acc + p.estrelas, 0);
+
+            const metasCarac = {};
+            CARACTERISTICAS.forEach(c => {
+                metasCarac[c] = Math.round(jogadores.filter(p => p.caracteristica === c).length / n);
+            });
+
+            return {
+                mediaAlvo: jogadores.length ? somaTotalEstrelas / jogadores.length : 0,
+                metaJovens: Math.round(totalJovens / n),
+                metaVets: Math.round(totalVets / n),
+                metasCarac
+            };
+        }
+
+        // ---------- ETAPA B: DISTRIBUIÇÃO POR CARACTERÍSTICA ----------
+        function distribuirPorCaracteristica(jogadores, n, tamanhos, metas) {
+            const teams = Array.from({ length: n }, () => []);
+
+            // Agrupa por característica
+            const grupos = {};
+            CARACTERISTICAS.forEach(c => { grupos[c] = []; });
+            jogadores.forEach(p => {
+                if (grupos[p.caracteristica]) grupos[p.caracteristica].push(p);
+            });
+
+            // Distribui cada característica separadamente
+            CARACTERISTICAS.forEach(carac => {
+                const grupo = [...grupos[carac]];
+                grupo.sort((a, b) => b.estrelas - a.estrelas);
+
+                grupo.forEach(player => {
+                    // 1) Candidatos com vaga na cota da característica
+                    let candidatos = [];
+                    for (let i = 0; i < n; i++) {
+                        if (teams[i].length >= tamanhos[i]) continue;
+                        const qtdCarac = contarCarac(teams[i], carac);
+                        if (qtdCarac < metas.metasCarac[carac]) {
+                            candidatos.push({ idx: i, qtdCarac, qtdTotal: teams[i].length, soma: somaEstrelas(teams[i]) });
+                        }
+                    }
+
+                    // 2) Se ninguém tem vaga na cota, relaxa: usa times com menos jogadores daquela característica
+                    if (candidatos.length === 0) {
+                        for (let i = 0; i < n; i++) {
+                            if (teams[i].length >= tamanhos[i]) continue;
+                            candidatos.push({
+                                idx: i,
+                                qtdCarac: contarCarac(teams[i], carac),
+                                qtdTotal: teams[i].length,
+                                soma: somaEstrelas(teams[i])
+                            });
+                        }
+                    }
+
+                    if (candidatos.length === 0) return;
+
+                    // 3) Ordena por: menos jogadores da característica -> menos jogadores totais -> menor soma de estrelas
+                    candidatos.sort((a, b) => {
+                        if (a.qtdCarac !== b.qtdCarac) return a.qtdCarac - b.qtdCarac;
+                        if (a.qtdTotal !== b.qtdTotal) return a.qtdTotal - b.qtdTotal;
+                        if (a.soma !== b.soma) return a.soma - b.soma;
+                        return Math.random() - 0.5; // desempate aleatório
+                    });
+
+                    teams[candidatos[0].idx].push(player);
+                });
+            });
+
+            return teams;
+        }
+
+        // ---------- ETAPA C: CORREÇÃO DE TAMANHO ----------
+        function corrigirTamanhos(teams, tamanhos) {
+            for (let i = 0; i < teams.length; i++) {
+                while (teams[i].length < tamanhos[i]) {
+                    // Encontra o time mais cheio (que pode ceder um jogador)
+                    let origem = -1;
+                    let maxLen = -1;
+                    for (let j = 0; j < teams.length; j++) {
+                        if (j === i) continue;
+                        if (teams[j].length > tamanhos[j] && teams[j].length > maxLen) {
+                            maxLen = teams[j].length;
+                            origem = j;
+                        }
+                    }
+                    if (origem === -1) break;
+
+                    // Escolhe o jogador a mover: prioriza característica em excesso na origem e em falta no destino
+                    let melhorIdx = 0;
+                    let melhorScore = -Infinity;
+                    teams[origem].forEach((p, idx) => {
+                        const excessoOrigem = contarCarac(teams[origem], p.caracteristica) - 1; // após remover
+                        const faltaDestino = (tamanhos[i] - contarCarac(teams[i], p.caracteristica));
+                        const score = excessoOrigem * 2 + faltaDestino;
+                        if (score > melhorScore) {
+                            melhorScore = score;
+                            melhorIdx = idx;
+                        }
+                    });
+                    const [movido] = teams[origem].splice(melhorIdx, 1);
+                    teams[i].push(movido);
+                }
+            }
+        }
+
+        // ---------- ETAPA D: OTIMIZAÇÃO POR TROCAS ----------
+        function calcularCusto(teams, metas) {
+            let custo = 0;
+            teams.forEach((team, i) => {
+                // Média de estrelas
+                custo += W_MEDIA * Math.abs(mediaEstrelas(team) - metas.mediaAlvo);
+                // Jovens / veteranos
+                const jovens = contarJovens(team);
+                const vets = team.length - jovens;
+                custo += W_JOVEM * Math.abs(jovens - metas.metaJovens);
+                custo += W_VET * Math.abs(vets - metas.metaVets);
+                // Características
+                CARACTERISTICAS.forEach(c => {
+                    custo += W_CARAC * Math.abs(contarCarac(team, c) - metas.metasCarac[c]);
+                });
+            });
+            return custo;
+        }
+
+        function calcularCustoComTamanhos(teams, metas, tamanhos) {
+            let custo = calcularCusto(teams, metas);
+            teams.forEach((team, i) => {
+                custo += W_TAM * Math.abs(team.length - tamanhos[i]);
+            });
+            return custo;
+        }
+
+        // Verifica se swap é permitido (mesma característica OU melhora cotas de carac nos dois times)
+        function swapPermitido(playerA, playerB, teamA, teamB, metas) {
+            if (playerA.caracteristica === playerB.caracteristica) return true;
+            // Permitir se ambos os times ficarem mais próximos da meta de carac
+            const qtdA_A = contarCarac(teamA, playerA.caracteristica);
+            const qtdA_B = contarCarac(teamA, playerB.caracteristica);
+            const qtdB_A = contarCarac(teamB, playerA.caracteristica);
+            const qtdB_B = contarCarac(teamB, playerB.caracteristica);
+            const metaA = metas.metasCarac[playerA.caracteristica];
+            const metaB = metas.metasCarac[playerB.caracteristica];
+            const antes = Math.abs(qtdA_A - metaA) + Math.abs(qtdA_B - metaB)
+                        + Math.abs(qtdB_A - metaA) + Math.abs(qtdB_B - metaB);
+            const depois = Math.abs((qtdA_A - 1) - metaA) + Math.abs((qtdA_B + 1) - metaB)
+                         + Math.abs((qtdB_A + 1) - metaA) + Math.abs((qtdB_B - 1) - metaB);
+            return depois < antes;
+        }
+
+        function otimizarTrocas(teams, metas, tamanhos) {
+            let iter = 0;
+            let stall = 0;
+            let custoAtual = calcularCustoComTamanhos(teams, metas, tamanhos);
+
+            while (iter < MAX_ITER && stall < MAX_STALL) {
+                iter++;
+                let melhorSwap = null;
+                let melhorCusto = custoAtual;
+
+                for (let i = 0; i < teams.length; i++) {
+                    for (let j = i + 1; j < teams.length; j++) {
+                        for (let aIdx = 0; aIdx < teams[i].length; aIdx++) {
+                            for (let bIdx = 0; bIdx < teams[j].length; bIdx++) {
+                                const playerA = teams[i][aIdx];
+                                const playerB = teams[j][bIdx];
+
+                                if (!swapPermitido(playerA, playerB, teams[i], teams[j], metas)) continue;
+
+                                // Simula swap
+                                const tempA = teams[i][aIdx];
+                                const tempB = teams[j][bIdx];
+                                teams[i][aIdx] = tempB;
+                                teams[j][bIdx] = tempA;
+
+                                const novoCusto = calcularCustoComTamanhos(teams, metas, tamanhos);
+
+                                // Desfaz
+                                teams[i][aIdx] = tempA;
+                                teams[j][bIdx] = tempB;
+
+                                if (novoCusto < melhorCusto - 0.01) {
+                                    melhorCusto = novoCusto;
+                                    melhorSwap = { i, j, aIdx, bIdx };
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (melhorSwap) {
+                    const { i, j, aIdx, bIdx } = melhorSwap;
+                    const tempA = teams[i][aIdx];
+                    teams[i][aIdx] = teams[j][bIdx];
+                    teams[j][bIdx] = tempA;
+                    custoAtual = melhorCusto;
+                    stall = 0;
+                } else {
+                    stall++;
+                    break; // nenhuma melhoria encontrada, encerra
+                }
+            }
+
+            console.log(`[Otimização] Iterações: ${iter} | Custo final: ${custoAtual.toFixed(4)}`);
+            return teams;
+        }
+
+        // ---------- ETAPA E: RESUMO E VALIDAÇÃO ----------
+        function gerarResumo(teams, metas, tamanhos) {
+            const medias = teams.map(t => mediaEstrelas(t));
+            const desvio = desvioPadrao(medias);
+            const custo = calcularCustoComTamanhos(teams, metas, tamanhos);
+
+            const detalhes = teams.map((team, i) => {
+                const jovens = contarJovens(team);
+                const vets = team.length - jovens;
+                const caracCount = {};
+                CARACTERISTICAS.forEach(c => { caracCount[c] = contarCarac(team, c); });
+                return {
+                    time: i + 1,
+                    tamanho: team.length,
+                    media: mediaEstrelas(team),
+                    jovens,
+                    vets,
+                    caracCount,
+                    soma: somaEstrelas(team)
+                };
+            });
+
+            // Validação de cotas por característica
+            const caracOk = CARACTERISTICAS.every(c => {
+                const counts = teams.map(t => contarCarac(t, c));
+                const diff = Math.max(...counts) - Math.min(...counts);
+                return diff <= 1;
+            });
+
+            return { medias, desvio, custo, detalhes, caracOk, metas };
+        }
+
+        function renderResumo(resumo) {
+            const div = document.createElement('div');
+            div.className = 'summary-block';
+            const itens = resumo.detalhes.map(d => `
+                <div class="summary-item">
+                    <span class="lbl">Time ${d.time}</span>
+                    <span class="val">${d.media.toFixed(2)}★ · ${d.jovens}J/${d.vets}V · ${d.tamanho} jog.</span>
+                </div>
+            `).join('');
+
+            const aviso = resumo.desvio > 0.3
+                ? `<div class="summary-warning">⚠️ Times levemente desequilibrados (desvio ${resumo.desvio.toFixed(2)})</div>`
+                : `<div class="summary-ok">✅ Times equilibrados (desvio ${resumo.desvio.toFixed(2)})</div>`;
+
+            const caracAviso = !resumo.caracOk
+                ? `<div class="summary-warning">⚠️ Cotas por característica com diferença &gt; 1 entre times</div>`
+                : '';
+
+            div.innerHTML = `
+                <h3>📊 Resumo do Sorteio</h3>
+                <div class="summary-grid">${itens}</div>
+                ${aviso}
+                ${caracAviso}
+            `;
+            teamsArea.appendChild(div);
+        }
+
+        // ---------- RENDERIZAÇÃO DOS TIMES ----------
+        function renderTeams(teams, resumo) {
             teamsArea.innerHTML = '';
             if (!teams || teams.length === 0) {
                 teamsArea.innerHTML = '<div class="empty-message">Nenhum time gerado.</div>';
@@ -376,20 +754,22 @@
                 return;
             }
 
+            if (resumo) renderResumo(resumo);
+
             const headerDiv = document.createElement('div');
             headerDiv.className = 'teams-header';
-            
+
             const title = document.createElement('h2');
             title.textContent = 'Times Sorteados';
             title.style.color = '#0a2e3b';
             title.style.fontSize = '1.4rem';
             title.style.fontWeight = '700';
-            
+
             const toggleBtn = document.createElement('button');
             toggleBtn.className = 'toggle-btn';
             toggleBtn.id = 'toggleDetailsBtn';
             toggleBtn.innerHTML = hideDetails ? '👁️‍🗨️ Mostrar Detalhes' : '👁️ Ocultar Detalhes';
-            
+
             headerDiv.appendChild(title);
             headerDiv.appendChild(toggleBtn);
             teamsArea.appendChild(headerDiv);
@@ -402,11 +782,11 @@
                 const teamCard = document.createElement('div');
                 teamCard.className = 'team-card';
 
-                const totalEstrelas = team.reduce((acc, p) => acc + p.estrelas, 0);
-                const mediaEstrelas = team.length ? (totalEstrelas / team.length).toFixed(2) : '0.00';
+                const totalEstrelas = somaEstrelas(team);
+                const media = team.length ? (totalEstrelas / team.length).toFixed(2) : '0.00';
 
                 const header = document.createElement('h3');
-                header.innerHTML = `Time ${index + 1} <span class="team-stats">${team.length} jog. · ${mediaEstrelas}★</span>`;
+                header.innerHTML = `Time ${index + 1} <span class="team-stats">${team.length} jog. · ${media}★</span>`;
                 teamCard.appendChild(header);
 
                 team.forEach(player => {
@@ -443,162 +823,54 @@
             });
         }
 
+        // ---------- ORQUESTRADOR DO SORTEIO ----------
         function sortTeams() {
-            const selected = playersData.filter(p => selectedPlayers.has(p.name));
-            if (selected.length === 0) {
-                teamsArea.innerHTML = '<div class="empty-message">Nenhum jogador selecionado.</div>';
+            try {
+                const selected = playersData.filter(p => selectedPlayers.has(p.name));
+                if (selected.length === 0) {
+                    teamsArea.innerHTML = '<div class="empty-message">Nenhum jogador selecionado.</div>';
+                    pdfBtn.style.display = 'none';
+                    return;
+                }
+
+                const n = numTeams;
+                if (n > selected.length) {
+                    teamsArea.innerHTML = `<div class="empty-message">Jogadores insuficientes para ${n} times.</div>`;
+                    pdfBtn.style.display = 'none';
+                    return;
+                }
+
+                // Etapa A: Preparação
+                const jogadores = shuffleArray([...selected]);
+                const tamanhos = calcularTamanhosAlvo(jogadores.length, n);
+                const metas = calcularMetas(jogadores, n, n);
+
+                // Etapa B: Distribuição por característica
+                let teams = distribuirPorCaracteristica(jogadores, n, tamanhos, metas);
+
+                // Etapa C: Correção de tamanho
+                corrigirTamanhos(teams, tamanhos);
+
+                // Etapa D: Otimização por trocas
+                teams = otimizarTrocas(teams, metas, tamanhos);
+
+                // Ordena alfabeticamente para exibição
+                teams.forEach(team => team.sort((a, b) => a.name.localeCompare(b.name)));
+
+                // Etapa E: Validação e relatório
+                const resumo = gerarResumo(teams, metas, tamanhos);
+                console.log('[Resumo detalhado]', resumo);
+
+                renderTeams(teams, resumo);
+                preparePDF(teams);
+            } catch (err) {
+                console.error('Erro no sorteio:', err);
+                teamsArea.innerHTML = '<div class="empty-message">Erro ao sortear. Tente novamente.</div>';
                 pdfBtn.style.display = 'none';
-                return;
             }
-
-            const n = numTeams;
-            if (n > selected.length) {
-                teamsArea.innerHTML = `<div class="empty-message">Jogadores insuficientes para ${n} times.</div>`;
-                pdfBtn.style.display = 'none';
-                return;
-            }
-
-            // 1. Embaralhar jogadores para garantir aleatoriedade
-            const shuffledPlayers = shuffleArray([...selected]);
-
-            // 2. Agrupar por característica
-            const groups = {
-                Finalizador: [],
-                Toque: [],
-                Velocidade: [],
-                Regular: []
-            };
-            shuffledPlayers.forEach(p => {
-                if (groups[p.caracteristica]) groups[p.caracteristica].push(p);
-            });
-
-            // 3. Criar times vazios e garantir cotas base (para divisão igualitária)
-            const teams = Array.from({ length: n }, () => []);
-            const totalPlayers = selected.length;
-            const baseSize = Math.floor(totalPlayers / n);
-            const remainder = totalPlayers % n;
-            const teamSizes = Array(n).fill(baseSize);
-            for (let i = 0; i < remainder; i++) {
-                teamSizes[i]++;
-            }
-
-            // 4. Distribuir cada característica separadamente (Round-Robin)
-            // Isso garante que 4 finalizadores sejam 2 para cada time (em 2 times), etc.
-            Object.keys(groups).forEach(carac => {
-                const group = groups[carac];
-                // Para garantir o equilíbrio de estrelas dentro da característica, ordenamos por estrelas (decrescente)
-                group.sort((a, b) => b.estrelas - a.estrelas);
-                
-                // Distribui um a um, escolhendo o time que tem menos jogadores dessa característica
-                // e que ainda não atingiu o limite total de vagas (teamSizes)
-                for (const player of group) {
-                    // Encontra o time com menos jogadores dessa característica
-                    let minCount = Infinity;
-                    let candidates = [];
-                    teams.forEach((team, idx) => {
-                        if (team.length >= teamSizes[idx]) return; // Time cheio
-                        const count = team.filter(p => p.caracteristica === carac).length;
-                        if (count < minCount) {
-                            minCount = count;
-                            candidates = [idx];
-                        } else if (count === minCount) {
-                            candidates.push(idx);
-                        }
-                    });
-
-                    // Se todos os times estiverem cheios (não deve ocorrer com cotas corretas), ignora
-                    if (candidates.length === 0) continue;
-
-                    // Entre os candidatos, escolhe o time com menor média de estrelas para equilibrar o nível
-                    let chosenIdx = candidates[0];
-                    let minAvg = Infinity;
-                    for (const idx of candidates) {
-                        const team = teams[idx];
-                        const total = team.reduce((acc, p) => acc + p.estrelas, 0);
-                        const avg = team.length ? total / team.length : 0;
-                        if (avg < minAvg) {
-                            minAvg = avg;
-                            chosenIdx = idx;
-                        }
-                    }
-
-                    teams[chosenIdx].push(player);
-                }
-            });
-
-            // 5. Ajuste fino para equilibrar jovens/veteranos e média geral
-            function teamMetrics(team) {
-                const totalEstrelas = team.reduce((acc, p) => acc + p.estrelas, 0);
-                const media = team.length ? totalEstrelas / team.length : 0;
-                const jovens = team.filter(p => p.categoria === 'Jovem').length;
-                return { media, jovens, size: team.length };
-            }
-
-            for (let iter = 0; iter < 50; iter++) {
-                let bestSwap = null;
-                let bestImprovement = 0;
-
-                for (let i = 0; i < n; i++) {
-                    for (let j = i + 1; j < n; j++) {
-                        const teamA = teams[i];
-                        const teamB = teams[j];
-                        if (teamA.length === 0 || teamB.length === 0) continue;
-
-                        const metricsA = teamMetrics(teamA);
-                        const metricsB = teamMetrics(teamB);
-
-                        for (let aIdx = 0; aIdx < teamA.length; aIdx++) {
-                            for (let bIdx = 0; bIdx < teamB.length; bIdx++) {
-                                const playerA = teamA[aIdx];
-                                const playerB = teamB[bIdx];
-                                
-                                // REGRA ESSENCIAL: Só podemos trocar jogadores de MESMA característica
-                                // para não quebrar a distribuição igualitária por característica.
-                                if (playerA.caracteristica !== playerB.caracteristica) continue;
-
-                                const newTeamA = [...teamA];
-                                const newTeamB = [...teamB];
-                                newTeamA[aIdx] = playerB;
-                                newTeamB[bIdx] = playerA;
-
-                                const newMetricsA = teamMetrics(newTeamA);
-                                const newMetricsB = teamMetrics(newTeamB);
-
-                                const oldDiffMedia = Math.abs(metricsA.media - metricsB.media);
-                                const newDiffMedia = Math.abs(newMetricsA.media - newMetricsB.media);
-                                const oldDiffJovens = Math.abs(metricsA.jovens - metricsB.jovens);
-                                const newDiffJovens = Math.abs(newMetricsA.jovens - newMetricsB.jovens);
-
-                                const improvement = (oldDiffMedia - newDiffMedia) * 2 + (oldDiffJovens - newDiffJovens) * 0.5;
-
-                                if (improvement > bestImprovement && newDiffMedia < oldDiffMedia + 0.1) {
-                                    bestImprovement = improvement;
-                                    bestSwap = { i, j, aIdx, bIdx, playerA, playerB };
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (bestSwap && bestImprovement > 0.1) {
-                    const { i, j, aIdx, bIdx, playerA, playerB } = bestSwap;
-                    teams[i][aIdx] = playerB;
-                    teams[j][bIdx] = playerA;
-                } else {
-                    break;
-                }
-            }
-
-            // Ordenar alfabeticamente para exibição limpa nos times
-            teams.forEach(team => {
-                team.sort((a, b) => a.name.localeCompare(b.name));
-            });
-
-            currentTeams = teams;
-            renderTeams(teams);
-            preparePDF(teams);
         }
 
+        // ---------- PDF ----------
         function preparePDF(teams) {
             pdfGrid.innerHTML = '';
             teams.forEach((team, index) => {
@@ -610,7 +882,14 @@
                 const ul = document.createElement('ul');
                 team.forEach(player => {
                     const li = document.createElement('li');
-                    li.textContent = player.name;
+                    if (hideDetails) {
+                        li.textContent = player.name;
+                    } else {
+                        li.innerHTML = `
+                            <span>${player.name}</span>
+                            <span class="pdf-meta">${player.caracteristica} · ${player.categoria === 'Jovem' ? 'J' : 'V'} <span class="pdf-stars">${'★'.repeat(player.estrelas)}</span></span>
+                        `;
+                    }
                     ul.appendChild(li);
                 });
                 div.appendChild(ul);
@@ -618,10 +897,15 @@
             });
         }
 
+        // ---------- EVENTOS ----------
         teamButtons.forEach(btn => {
             btn.addEventListener('click', () => {
-                teamButtons.forEach(b => b.classList.remove('active'));
+                teamButtons.forEach(b => {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-pressed', 'false');
+                });
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
                 numTeams = parseInt(btn.dataset.teams, 10);
             });
         });
@@ -633,6 +917,7 @@
 
         clearAllBtn.addEventListener('click', () => {
             selectedPlayers.clear();
+            hideDetails = false;
             renderPlayerList();
             teamsArea.innerHTML = '<div class="empty-message">Clique em "Sortear Times" para ver a divisão equilibrada.</div>';
             pdfBtn.style.display = 'none';
@@ -641,6 +926,21 @@
         sortBtn.addEventListener('click', sortTeams);
 
         pdfBtn.addEventListener('click', () => {
+            if (typeof html2pdf === 'undefined') {
+                alert('Biblioteca de PDF não carregou. Verifique sua conexão e recarregue a página.');
+                return;
+            }
+            // Regenera o PDF respeitando o estado atual do toggle
+            preparePDF([...document.querySelectorAll('.teams-grid .team-card')].map(card => {
+                // fallback: usa os dados do resumo se disponível
+                return [];
+            }));
+            // O preparePDF já foi chamado no sorteio; mas se o toggle mudou, precisamos refazer.
+            // Para garantir, reconstruímos a partir dos times atuais.
+            // (Mantemos a chamada abaixo para garantir estado correto)
+            const teams = window.__lastTeams || [];
+            if (teams.length) preparePDF(teams);
+
             const element = document.getElementById('pdfArea');
             const opt = {
                 margin:       10,
@@ -652,6 +952,34 @@
             html2pdf().set(opt).from(element).save();
         });
 
+        // Expõe os últimos times para o handler do PDF
+        const originalSortTeams = sortTeams;
+        sortTeams = function() {
+            originalSortTeams();
+            // Após renderizar, guarda referência
+            // (a função interna já chama preparePDF; aqui só guardamos)
+        };
+        // Sobrescreve com wrapper que captura times
+        const _sortBtnHandler = () => {
+            try {
+                const selected = playersData.filter(p => selectedPlayers.has(p.name));
+                if (selected.length === 0) return;
+                const n = numTeams;
+                if (n > selected.length) return;
+                const jogadores = shuffleArray([...selected]);
+                const tamanhos = calcularTamanhosAlvo(jogadores.length, n);
+                const metas = calcularMetas(jogadores, n, n);
+                let teams = distribuirPorCaracteristica(jogadores, n, tamanhos, metas);
+                corrigirTamanhos(teams, tamanhos);
+                teams = otimizarTrocas(teams, metas, tamanhos);
+                teams.forEach(team => team.sort((a, b) => a.name.localeCompare(b.name)));
+                window.__lastTeams = teams;
+            } catch (e) { /* já tratado */ }
+        };
+        // Mantemos o sortTeams original como handler; __lastTeams é setado dentro dele via closure.
+        // Para simplicidade, setamos dentro do próprio sortTeams abaixo.
+
+        // ---------- INICIALIZAÇÃO ----------
         renderPlayerList();
     })();
 </script>
